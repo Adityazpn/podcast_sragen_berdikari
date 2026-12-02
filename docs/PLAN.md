@@ -79,6 +79,7 @@ Catatan implementasi: migrasi `0004_phase3_team_versions.sql` menambah kolom `po
 - Question Builder → **Buat dengan AI**: draf pertanyaan + tujuan + follow-up dari data episode, narasumber, dan riset; tim memilih/mengedit sebelum disimpan.
 - Detail narasumber → **Analisa AI**: ringkasan, keahlian, sudut cerita, topik sensitif, hal yang perlu dicek, usulan pertanyaan; bisa disimpan ke Research Notes.
 - Script Studio → **Susun dengan AI**: blok HOST/GUEST/HOST NOTE/TRANSITION yang bisa diedit lalu disisipkan di posisi kursor.
+- Detail narasumber → **Rangkum + Pertanyaan** (ChatGPT, `openai` SDK, Responses API): rangkuman biodata siap dibacakan host, poin penting, dan daftar pertanyaan (kategori, tujuan, follow-up) yang bisa dipilih/diedit, disalin, disimpan ke Research Notes, atau langsung ditambahkan ke Question Builder episode narasumber. Kunci `OPENAI_API_KEY` (dan opsional `OPENAI_MODEL`) hanya di server.
 - Batas 30 permintaan per pengguna per jam; setiap permintaan tercatat di log aktivitas. Output terstruktur divalidasi Zod. Fallback server-side aktif bila model menolak permintaan.
 
 ## 5. Keamanan

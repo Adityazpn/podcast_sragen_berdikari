@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import type { Metadata } from "next";
 import { BookOpen, Briefcase, Camera, Download, Globe, Mail, Pencil, Phone, UserRound, Video } from "lucide-react";
 import { AiGuestAnalysis } from "@/components/ai/ai-guest";
+import { AiGuestBrief } from "@/components/ai/ai-guest-brief";
 import { StatusBadge } from "@/components/episodes/status-badge";
 import { GuestDeleteButton } from "@/components/guests/guest-delete";
 import { Badge } from "@/components/ui/badge";
@@ -11,6 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { SavedToast } from "@/components/ui/saved-toast";
 import { ACTION_LABEL } from "@/lib/activity";
 import { aiEnabled } from "@/lib/ai/claude";
+import { openaiEnabled } from "@/lib/ai/openai";
 import { STORAGE_BUCKETS } from "@/lib/constants";
 import { getStudioContext } from "@/lib/session";
 import { signedUrls } from "@/lib/storage";
@@ -91,6 +93,7 @@ export default async function GuestDetailPage({ params }: { params: Promise<{ gu
           )}
         </div>
         <div className="flex flex-wrap gap-2">
+          <AiGuestBrief guestId={g.id} enabled={openaiEnabled()} episodes={(episodes ?? []).map((e) => ({ id: e.id, title: e.title }))} />
           <AiGuestAnalysis guestId={g.id} enabled={aiEnabled()} />
           <Button asChild variant="outline">
             <Link href={`/research?guest=${g.id}`}>

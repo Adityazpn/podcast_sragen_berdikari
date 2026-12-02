@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import * as z from "zod/v4";
 import { logActivity } from "@/lib/activity";
 import { AI_HOURLY_LIMIT, generateStructured, section } from "@/lib/ai/claude";
+import { generateStructuredOpenAI } from "@/lib/ai/openai";
 import { DIALOGUE_ROLES, QUESTION_CATEGORIES, RESEARCH_CATEGORIES, labelOf } from "@/lib/constants";
 import { getStudioContext, type StudioContext } from "@/lib/session";
 
@@ -302,6 +303,100 @@ export async function saveGuestAnalysis(guestId: string, analysis: GuestAnalysis
     .single();
   if (error || !data) return { error: "Gagal menyimpan ke Research Notes." };
   await logActivity(ctx, "created", "research", data.id, `Analisa narasumber: ${g.name}`);
+  revalidatePath(`/guests/${guestId}`);
+  revalidatePath("/research");
+  return { ok: true };
+}
+
+// ---------------------------------------------------------------------------
+// 2b. Rangkum biodata + daftar pertanyaan (ChatGPT / OpenAI)
+// ---------------------------------------------------------------------------
+
+const BriefOut = z.object({
+  summary: z.string(),
+  key_points: z.array(z.string()),
+  questions: z.array(
+    z.object({
+      question: z.string(),
+      category: z.enum(catValues),
+      purpose: z.string(),
+      follow_ups: z.array(z.string()),
+    }),
+  ),
+});
+export type GuestBrief = z.infer<typeof BriefOut>;
+
+export async function briefGuestWithChatGPT(
+  guestId: string,
+  input: { count: number; instruction: string },
+): Promise<{ error?: string; brief?: GuestBrief; note?: string }> {
+  if (!uuid.safeParse(guestId).success) return { error: "Narasumber tidak valid." };
+  const count = Math.min(30, Math.max(3, Math.round(input.count) || 12));
+  const instruction = (input.instruction ?? "").trim().slice(0, 2000);
+  const ctx = await getStudioContext();
+  const quota = await checkQuota(ctx);
+  if (quota) return { error: quota };
+  const { data: g } = await ctx.supabase.from("guests").select("*").eq("id", guestId).maybeSingle();
+  if (!g) return { error: "Narasumber tidak ditemukan." };
+  const bio = guestText(g as GuestRow);
+  const research = await researchText(ctx, { guestId });
+  const { data: eps } = await ctx.supabase.from("episodes").select("title, main_topic").eq("guest_id", guestId).limit(20);
+  const hasData = ["biography", "background", "career_journey", "achievements", "experiences", "expertise", "profession", "position", "company", "notes"].some(
+    (k) => (g as GuestRow)[k],
+  );
+  if (!hasData && !research.text) return { error: "Biodata narasumber masih kosong. Isi profil (misalnya Biography) atau catatan riset dulu." };
+  const context = [
+    bio,
+    section("Episode bersama narasumber ini", (eps ?? []).map((e) => `- ${e.title}${e.main_topic ? ` (${e.main_topic})` : ""}`).join("\n")),
+    research.text,
+  ].join("\n");
+  const catList = QUESTION_CATEGORIES.map((c) => `${c.value} (${c.label})`).join(", ");
+
+  const res = await generateStructuredOpenAI({
+    context,
+    schema: BriefOut,
+    schemaName: "guest_brief",
+    task: `Siapkan bahan wawancara podcast untuk narasumber ini.
+1. summary: rangkuman biodata narasumber dalam 1 paragraf (4–6 kalimat) yang bisa dibacakan host saat memperkenalkan narasumber.
+2. key_points: 4–8 poin penting dari biodata (peran sekarang, perjalanan karier, pencapaian, keahlian, hal unik).
+3. questions: ${count} pertanyaan wawancara, diurutkan seperti alur obrolan (pembuka → inti → penutup).
+   Setiap pertanyaan: satu kalimat tanya terbuka yang enak diucapkan host, category dari daftar ini: ${catList};
+   purpose = tujuan pertanyaan dalam 1 kalimat; follow_ups = 0–2 pertanyaan lanjutan.
+Kaitkan pertanyaan dengan isi biodata. Jangan menyebut fakta yang tidak ada di data.${instruction ? `\nInstruksi tambahan dari tim: ${instruction}` : ""}`,
+  });
+  if ("error" in res) return { error: res.error };
+  await logActivity(ctx, "generated", "ai", guestId, `Rangkuman & pertanyaan ChatGPT untuk ${g.name}`);
+  return {
+    brief: { ...res.data, questions: res.data.questions.slice(0, count) },
+    note: research.trimmed ? "Sebagian catatan riset lama tidak ikut dikirim karena terlalu panjang." : undefined,
+  };
+}
+
+export async function saveGuestBrief(guestId: string, brief: GuestBrief): Promise<{ error?: string; ok?: boolean }> {
+  if (!uuid.safeParse(guestId).success) return { error: "Narasumber tidak valid." };
+  const parsed = BriefOut.safeParse(brief);
+  if (!parsed.success) return { error: "Data rangkuman tidak valid." };
+  const ctx = await getStudioContext();
+  const { data: g } = await ctx.supabase.from("guests").select("name, workspace_id").eq("id", guestId).maybeSingle();
+  if (!g) return { error: "Narasumber tidak ditemukan." };
+  const b = parsed.data;
+  const content = (
+    `${b.summary}\n\n` +
+    (b.key_points.length ? `Poin penting:\n${b.key_points.map((p) => `• ${p}`).join("\n")}\n\n` : "") +
+    (b.questions.length
+      ? `Daftar pertanyaan:\n${b.questions
+          .map((q, i) => `${i + 1}. ${q.question}${q.follow_ups.length ? "\n" + q.follow_ups.map((f) => `   ↳ ${f}`).join("\n") : ""}`)
+          .join("\n")}\n\n`
+      : "") +
+    `(Draf dari ChatGPT, ${new Date().toLocaleDateString("id-ID")}. Tinjau sebelum dipakai.)`
+  ).slice(0, 50000);
+  const { data, error } = await ctx.supabase
+    .from("research_notes")
+    .insert({ workspace_id: g.workspace_id, guest_id: guestId, category: "interview_angles", title: `Rangkuman & pertanyaan: ${g.name}`.slice(0, 200), content, created_by: ctx.userId })
+    .select("id")
+    .single();
+  if (error || !data) return { error: "Gagal menyimpan ke Research Notes." };
+  await logActivity(ctx, "created", "research", data.id, `Rangkuman & pertanyaan: ${g.name}`);
   revalidatePath(`/guests/${guestId}`);
   revalidatePath("/research");
   return { ok: true };
