@@ -32,6 +32,7 @@ import {
   History,
   Sparkles,
   Radio,
+  FileUp,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteScript, duplicateScript, saveScriptContent, updateScriptMeta } from "@/app/(app)/scripts/actions";
@@ -47,6 +48,7 @@ import { cn } from "@/lib/utils";
 import { Dialogue } from "./dialogue-extension";
 import { VersionHistory } from "./version-history";
 import { AiScriptDialog } from "@/components/ai/ai-script";
+import { QuestionImportDialog } from "./question-import-dialog";
 
 type SaveState = "saved" | "dirty" | "saving" | "error";
 
@@ -188,6 +190,8 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [exporting, setExporting] = useState(false);
 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const saving = useRef<Promise<boolean> | null>(null);
@@ -327,9 +331,36 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
   };
 
   const exportAs = async (format: "pdf" | "docx" | "txt") => {
-    const ok = await flush();
-    if (!ok) return;
-    window.location.href = `/api/export/script/${script.id}?format=${format}`;
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const ok = await flush();
+      if (!ok) return;
+      // Unduh lewat fetch agar error dari server tampil sebagai notifikasi,
+      // bukan halaman JSON kosong yang terlihat seperti "tidak terjadi apa-apa".
+      const res = await fetch(`/api/export/script/${script.id}?format=${format}`, { cache: "no-store" });
+      if (!res.ok) {
+        const msg = await res.json().then((j: { error?: string }) => j.error).catch(() => null);
+        toast.error(msg ?? `Export gagal (kode ${res.status}). Coba lagi.`);
+        return;
+      }
+      const blob = await res.blob();
+      const cd = res.headers.get("Content-Disposition") ?? "";
+      const name = cd.match(/filename="([^"]+)"/)?.[1] ?? `naskah.${format}`;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 2000);
+      toast.success(`Naskah diekspor sebagai ${format.toUpperCase()}`);
+    } catch {
+      toast.error("Export gagal. Periksa koneksi internet lalu coba lagi.");
+    } finally {
+      setExporting(false);
+    }
   };
 
   const jumpTo = (index: number) => {
@@ -402,6 +433,9 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
             >
               <Save /> Simpan
             </Button>
+            <Button variant="outline" onClick={() => setImportOpen(true)} title="Upload daftar pertanyaan Anda (.txt, .docx, .csv) agar otomatis masuk ke naskah">
+              <FileUp /> Template pertanyaan
+            </Button>
             <Button variant="outline" onClick={() => setAiOpen(true)}>
               <Sparkles /> Susun dengan AI
             </Button>
@@ -418,8 +452,8 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
             </Button>
             <Dropdown>
               <DropdownTrigger asChild>
-                <Button variant="outline">
-                  <Download /> Export
+                <Button variant="outline" disabled={exporting}>
+                  {exporting ? <Loader2 className="animate-spin" /> : <Download />} Export
                 </Button>
               </DropdownTrigger>
               <DropdownContent>
@@ -435,6 +469,10 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
                 </Button>
               </DropdownTrigger>
               <DropdownContent>
+                <DropdownItem onSelect={() => setImportOpen(true)}>
+                  <FileUp /> Upload pertanyaan saya
+                </DropdownItem>
+                <DropdownSeparator />
                 <DropdownLabel>Sisipkan template</DropdownLabel>
                 {(Object.keys(SCRIPT_TEMPLATES) as ScriptTemplateKey[])
                   .filter((k) => k !== "blank")
@@ -544,6 +582,8 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
           <p className="mt-2">Auto save aktif: perubahan disimpan otomatis 1,5 detik setelah Anda berhenti mengetik.</p>
         </div>
       </aside>
+
+      <QuestionImportDialog scriptId={script.id} editor={editor} open={importOpen} onOpenChange={setImportOpen} />
 
       <AiScriptDialog scriptId={script.id} editor={editor} enabled={aiEnabled} open={aiOpen} onOpenChange={setAiOpen} />
 

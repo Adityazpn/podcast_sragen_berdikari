@@ -7,7 +7,13 @@ const nextConfig: NextConfig = {
     serverActions: { bodySizeLimit: "4mb" },
   },
   // @react-pdf/renderer dijalankan di server (route export), jangan di-bundle.
-  serverExternalPackages: ["@react-pdf/renderer"],
+  serverExternalPackages: ["@react-pdf/renderer", "pdfkit"],
+  // pdfkit memuat font standar (Helvetica, dll.) lewat require dinamis yang
+  // tidak terdeteksi oleh file tracing. Tanpa ini, export PDF di Vercel gagal
+  // dengan "Cannot load the standard font Helvetica".
+  outputFileTracingIncludes: {
+    "/api/export/**": ["./node_modules/pdfkit/js/standard-fonts/**", "./node_modules/pdfkit/js/data/**"],
+  },
   poweredByHeader: false,
   async headers() {
     return [
