@@ -30,7 +30,7 @@ Perintah lain: `npm run typecheck`, `npm run lint`, `npm run build`.
 ## 3. Deploy ke Vercel + domain Hostinger
 
 1. Di https://vercel.com: **Add New → Project → Import** repo `podcast_sragen_berdikari`.
-2. Di **Environment Variables** isi `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `NEXT_PUBLIC_SITE_URL=https://podcast.peluangruang.id`, lalu **Deploy**. Untuk fitur AI tambahkan `ANTHROPIC_API_KEY` (dari console.anthropic.com) lalu deploy ulang.
+2. Di **Environment Variables** isi `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, dan `NEXT_PUBLIC_SITE_URL=https://podcast.peluangruang.id`, lalu **Deploy**. Untuk fitur AI tambahkan `ANTHROPIC_API_KEY` (dari console.anthropic.com) lalu deploy ulang. Untuk tombol **Rangkum + Pertanyaan** (ChatGPT) di detail narasumber tambahkan `OPENAI_API_KEY` (dari platform.openai.com → API keys; opsional `OPENAI_MODEL`, default `gpt-5.5`) lalu deploy ulang.
 3. Di project Vercel: **Settings → Domains → Add** `podcast.peluangruang.id`. Vercel akan menampilkan record DNS yang dibutuhkan (biasanya **CNAME** `podcast` → `cname.vercel-dns.com`).
 4. Di Hostinger hPanel: **Domains → peluangruang.id → DNS / Nameservers**. Hapus record lama untuk `podcast` (A/CNAME), lalu tambahkan CNAME dari langkah 3.
 5. Tunggu propagasi DNS (biasanya beberapa menit, maksimal 24 jam). Vercel memasang SSL otomatis.
