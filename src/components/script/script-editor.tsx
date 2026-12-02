@@ -31,6 +31,7 @@ import {
   LayoutTemplate,
   History,
   Sparkles,
+  Radio,
 } from "lucide-react";
 import { toast } from "sonner";
 import { deleteScript, duplicateScript, saveScriptContent, updateScriptMeta } from "@/app/(app)/scripts/actions";
@@ -404,6 +405,17 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
             <Button variant="outline" onClick={() => setAiOpen(true)}>
               <Sparkles /> Susun dengan AI
             </Button>
+            <Button
+              variant="outline"
+              className="border-red-200 text-red-600 hover:bg-red-50"
+              onClick={async () => {
+                await flush();
+                router.push(`/live/${script.id}`);
+              }}
+              title="Tampilan Live: layar penuh, kunci, tanda selesai, dan catatan stylus"
+            >
+              <Radio /> Live
+            </Button>
             <Dropdown>
               <DropdownTrigger asChild>
                 <Button variant="outline">
@@ -442,6 +454,14 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
                   }}
                 >
                   <MonitorPlay /> Buka teleprompter
+                </DropdownItem>
+                <DropdownItem
+                  onSelect={async () => {
+                    await flush();
+                    router.push(`/live/${script.id}`);
+                  }}
+                >
+                  <Radio /> Mode Live
                 </DropdownItem>
                 <DropdownItem
                   onSelect={async () => {
