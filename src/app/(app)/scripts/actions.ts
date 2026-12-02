@@ -7,6 +7,7 @@ import { logActivity } from "@/lib/activity";
 import { SCRIPT_TEMPLATES, type ScriptTemplateKey } from "@/lib/script/template";
 import { getStudioContext } from "@/lib/session";
 import type { ActionState } from "@/lib/types";
+import type { ImportSection } from "@/lib/script/question-import";
 
 const uuid = z.string().uuid();
 const MAX_CONTENT_BYTES = 2_000_000;
@@ -216,4 +217,54 @@ export async function deleteScript(scriptId: string): Promise<ActionState> {
   revalidatePath("/scripts");
   revalidatePath("/dashboard");
   return { ok: true };
+}
+
+const CATEGORY_PART: Record<string, number> = {
+  opening: 1,
+  background: 2,
+  ice_breaking: 2,
+  career_journey: 3,
+  personal_experience: 3,
+  main_topic: 3,
+  challenges: 4,
+  deep_discussion: 4,
+  emotional: 4,
+  reflection: 4,
+  future_vision: 5,
+  closing: 6,
+};
+
+/** Ambil pertanyaan dari Question Builder episode milik script ini, dikelompokkan per PART. */
+export async function getEpisodeQuestionsForScript(scriptId: string): Promise<{ sections?: ImportSection[]; error?: string }> {
+  if (!uuid.safeParse(scriptId).success) return { error: "Script tidak valid." };
+  const ctx = await getStudioContext();
+  const { data: s } = await ctx.supabase.from("scripts").select("episode_id").eq("id", scriptId).maybeSingle();
+  if (!s) return { error: "Script tidak ditemukan." };
+  const { data, error } = await ctx.supabase
+    .from("questions")
+    .select("question, category, host_notes, status, position, follow_up_questions(question, position)")
+    .eq("episode_id", s.episode_id)
+    .order("position");
+  if (error) return { error: "Gagal memuat pertanyaan." };
+  const sections: ImportSection[] = [];
+  for (const q of data ?? []) {
+    if (q.status === "skipped" || !q.question?.trim()) continue;
+    const part = CATEGORY_PART[q.category] ?? 3;
+    let sec = sections.find((x) => x.part === part);
+    if (!sec) {
+      sec = { title: "", part, items: [] };
+      sections.push(sec);
+    }
+    sec.items.push({
+      role: "question",
+      text: q.question.trim(),
+      followUps: [...((q.follow_up_questions as { question: string; position: number }[]) ?? [])]
+        .sort((a, b) => a.position - b.position)
+        .map((f) => f.question.trim())
+        .filter(Boolean),
+    });
+    if (q.host_notes?.trim()) sec.items.push({ role: "host_note", text: q.host_notes.trim(), followUps: [] });
+  }
+  sections.sort((a, b) => (a.part ?? 3) - (b.part ?? 3));
+  return { sections };
 }
