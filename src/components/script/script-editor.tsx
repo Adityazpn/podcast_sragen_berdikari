@@ -528,7 +528,8 @@ export function ScriptEditor({ script, episode, aiEnabled }: ScriptEditorProps) 
           </div>
         </div>
 
-        <div className="overflow-hidden rounded-xl border border-border bg-surface shadow-sm">
+        {/* overflow-clip (bukan overflow-hidden) agar toolbar sticky tetap menempel di bawah topbar saat halaman di-scroll. */}
+        <div className="overflow-clip rounded-xl border border-border bg-surface shadow-sm">
           <div className="sticky top-14 z-20 flex flex-wrap items-center justify-between gap-2 border-b border-border bg-surface/95 px-3 py-1.5 backdrop-blur">
             {editor ? <Toolbar editor={editor} /> : <div className="h-8" />}
           </div>
